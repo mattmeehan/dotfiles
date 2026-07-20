@@ -12,8 +12,8 @@ cd ~/dotfiles
 ```
 
 ## What's it do?
-- Install `homebrew` as well as all of the formulae and casks in `./brew/`
-- Install `pyenv` and set up a pyenv-managed global `python` installation
+- Install `homebrew` and everything in `./brew/Brewfile` (formulae, casks, VS Code extensions, uv tools, npm globals) via `brew bundle`
+- Install `uv` for Python version and environment management
 - Install `oh-my-zsh` with the `powerlevel10k` theme
 - Install `vscode` extensions and symlink the settings file
 - Symlink any *.symlink files in this repo to `$HOME` as dotfiles

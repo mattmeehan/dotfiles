@@ -1,7 +1,0 @@
-1password
-alfred
-docker
-google-chrome
-karabiner-elements
-iterm2
-visual-studio-code

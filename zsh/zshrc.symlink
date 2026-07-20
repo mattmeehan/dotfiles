@@ -37,18 +37,11 @@ OS=$(uname -s)
   export PATH="$HOME/dotfiles/bin:$PATH"
   # Local executables
   export PATH="$HOME/bin:$PATH"
-  # Pyenv
-	export PATH="$HOME/.pyenv/bin:$PATH"
 # }
 
 # Direnv {
-  eval "$(direnv hook zsh)"
+    eval "$(direnv hook zsh)"
 # }
-
-# Python {
-  eval "$(pyenv init -)"
-	eval "$(pyenv virtualenv-init -)"
-  # }
 
 if [[ -v TMUX ]]; then
   tmux source-file "$HOME/.tmux.conf"
@@ -128,6 +121,11 @@ fi
   # all bindings that begin with escape also removes the arrow-key bindings
   bindkey "^K" history-substring-search-up
   bindkey "^J" history-substring-search-down
+
+  #Edit current command in $EDITOR with 'v
+  autoload -Uz edit-command-line    # load function when needed
+  zle -N edit-command-line          # register as ZLE widget
+  bindkey -M vicmd v edit-command-line  # bind 'v' in vi command mode
 
   # Press Ctrl+Q to push the current command on to the stack. It will disappear,
   # allowing you to enter another command, after which it will reappear in the
@@ -224,6 +222,15 @@ fi
     alias vrc='$EDITOR $(realpath $HOME/.vimrc)'
   # }
 
+  # uv {
+    # Activate venv
+    alias activate="source ./.venv/bin/activate"
+  # }
+
+  # AI {
+    alias claudeyolo='claude --dangerously-skip-permissions'
+  # }
+
   # git {
     alias gp="git push"
     # git diff
@@ -293,3 +300,11 @@ fi
 
 # To customize prompt, run `p10k configure` or edit ~/dotfiles/zsh/p10k.zsh.symlink.
 [[ ! -f ~/dotfiles/zsh/p10k.zsh.symlink ]] || source ~/dotfiles/zsh/p10k.zsh.symlink
+
+# pnpm
+export PNPM_HOME="/Users/mmeehan/Library/pnpm"
+case ":$PATH:" in
+  *":$PNPM_HOME:"*) ;;
+  *) export PATH="$PNPM_HOME:$PATH" ;;
+esac
+# pnpm end
