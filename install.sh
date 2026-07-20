@@ -1,84 +1,107 @@
 #!/usr/bin/env bash
 #
-# This script will
-# - Download and install Homebrew on macOS, and brew various formulae
-# - Install system packages on Linux
-# - Change default shell to zsh
-# - Download and install Oh My Zsh
-# - Symlink all `*.symlink` files into $HOME as dotfiles
-# - Download & install vim-plug and then install plugins
+# Bootstrap this machine from the dotfiles repo. Idempotent — safe to re-run.
+#
+# This script will:
+# - Install Homebrew (macOS) and everything in brew/Brewfile
+# - Install uv for Python management
+# - Install oh-my-zsh + the powerlevel10k theme and make zsh the login shell
+# - Symlink every *.symlink file into $HOME, plus VS Code, ipython, and
+#   karabiner configs (backing up anything already there)
 
-set -x
+set -euo pipefail
 
-# Are we on macOS or Linux?
-OS=$(uname -s)
-DOTFILES=$(pwd)
+# Resolve the repo root from this script's location so it works from any CWD.
+DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OS="$(uname -s)"
 
-# macOS-specific
+# Symlink $1 -> $2, backing up any existing real file/dir to a timestamped
+# .bak and refreshing stale links. No-op if the correct link already exists.
+link() {
+  local src="$1" dst="$2"
+  mkdir -p "$(dirname "$dst")"
+
+  if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then
+    echo "✓ already linked: $dst"
+    return
+  fi
+
+  if [ -L "$dst" ]; then
+    # Stale/incorrect symlink — no data to preserve.
+    rm "$dst"
+  elif [ -e "$dst" ]; then
+    local backup="$dst.bak.$(date +%Y%m%d%H%M%S)"
+    mv "$dst" "$backup"
+    echo "backed up: $dst -> $backup"
+  fi
+
+  ln -s "$src" "$dst"
+  echo "linked: $dst -> $src"
+}
+
+# --- Packages -----------------------------------------------------------------
+
 if [ "$OS" = "Darwin" ]; then
-  # Install homebrew
-  printf "\nInstalling Homebrew...\n"
-  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-  # Install everything from the Brewfile (formulae, casks, VS Code extensions,
-  # uv tools, npm globals)
-  printf "\nInstalling from Brewfile...\n"
-  brew bundle --file="$DOTFILES/brew/Brewfile"
+  if ! command -v brew >/dev/null 2>&1; then
+    printf "\nInstalling Homebrew...\n"
+    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  fi
+  # Make sure brew is on PATH for the rest of this run. A fresh install isn't
+  # on PATH yet; check both the Apple Silicon and Intel prefixes.
+  if ! command -v brew >/dev/null 2>&1; then
+    for brew_bin in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+      [ -x "$brew_bin" ] && eval "$("$brew_bin" shellenv)" && break
+    done
+  fi
 
-# Linux specific
+  printf "\nInstalling from Brewfile (formulae, casks, VS Code extensions, uv tools, npm globals)...\n"
+  brew bundle --file="$DOTFILES/brew/Brewfile"
 else
-  # System packages
-  printf "Add linux-specific instructions"
+  printf "\nLinux: add distro package installation here.\n"
 fi
 
 printf "\nInstalling uv...\n"
 if ! command -v uv >/dev/null 2>&1; then
-	curl -LsSf https://astral.sh/uv/install.sh | sh
+  curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
 
-printf "\nChanging shell to zsh...\n"
-# NOTE: You may have to run the following:
-#   sudo printf $(which zsh) >> /etc/shells`
-chsh -s $(which zsh)
+# --- Shell --------------------------------------------------------------------
 
 printf "\nInstalling oh-my-zsh...\n"
-sh -c "$(curl -fsSL https://raw.githubusercontent.com/robbyrussell/oh-my-zsh/master/tools/install.sh)"
-git clone --depth=1 https://github.com/romkatv/powerlevel10k.git ${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/themes/powerlevel10k
+if [ ! -d "$HOME/.oh-my-zsh" ]; then
+  # --unattended: don't run zsh or change the shell (we handle chsh below).
+  RUNZSH=no CHSH=no sh -c \
+    "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
+fi
 
+P10K_DIR="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/themes/powerlevel10k"
+if [ ! -d "$P10K_DIR" ]; then
+  git clone --depth=1 https://github.com/romkatv/powerlevel10k.git "$P10K_DIR"
+fi
 
-# Function to create symlink
-create_symlink() {
-    ln -sv "$SOURCE_FILE" "$LINK_FILE"
-    echo "Symlink created from $SOURCE_FILE to $LINK_FILE."
-}
+printf "\nChanging login shell to zsh...\n"
+ZSH_PATH="$(command -v zsh)"
+if [ "$SHELL" != "$ZSH_PATH" ]; then
+  # zsh must be listed in /etc/shells first.
+  grep -qxF "$ZSH_PATH" /etc/shells || echo "$ZSH_PATH" | sudo tee -a /etc/shells >/dev/null
+  chsh -s "$ZSH_PATH"
+fi
 
-# vscode
-VSCODE_EXTENSIONS='./vscode/extensions.txt'
-cat $VSCODE_EXTENSIONS | xargs -I % code --install-extension %
-SOURCE_FILE="./vscode/settings.json"
-LINK_FILE="$HOME/.vscode/settings.json"
-create_symlink
+# --- Symlinks -----------------------------------------------------------------
 
 printf "\nSymlinking '*.symlink' files...\n"
-for SOURCE_FILE in $(find $(pwd) -name '*.symlink'); do
-  LINK_FILE="$HOME/.$(basename ${SOURCE_FILE%.symlink})"
-  # Check if the link file already exists
-  if [ -e "$LINK_FILE" ]; then
-    # Prompt the user for action
-    read -p "$LINK_FILE already exists. Do you want to overwrite it? (y/n): " user_input
-    if ["$user_input" = "y"]; then
-	  rm $LINK_FILE
-      create_symlink
-    else
-      echo "Operation cancelled."
-    fi
-  else
-    create_symlink
-  fi
-done
+while IFS= read -r -d '' src; do
+  link "$src" "$HOME/.$(basename "${src%.symlink}")"
+done < <(find "$DOTFILES" -name '*.symlink' -print0)
 
+printf "\nSymlinking application configs...\n"
+# VS Code user settings (macOS location). Extensions are installed via the Brewfile.
+if [ "$OS" = "Darwin" ]; then
+  link "$DOTFILES/vscode/settings.json" "$HOME/Library/Application Support/Code/User/settings.json"
+fi
+# IPython
+link "$DOTFILES/ipython/profile_default/ipython_config.py" "$HOME/.ipython/profile_default/ipython_config.py"
 # Karabiner
-SOURCE_FILE="./config/karabiner"
-LINK_FILE="$HOME/.config"
-create_symlink
+link "$DOTFILES/config/karabiner" "$HOME/.config/karabiner"
 
-printf "\nDone!"
+printf "\nDone! Open a new terminal (or run 'exec zsh') to pick up the new shell.\n"
