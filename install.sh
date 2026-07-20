@@ -18,15 +18,11 @@ DOTFILES=$(pwd)
 if [ "$OS" = "Darwin" ]; then
   # Install homebrew
   printf "\nInstalling Homebrew...\n"
-  /usr/bin/ruby -e "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/master/install)"
-  BREW_FORMULAE='./brew/formulae.txt'
-  BREW_FORMULAE_CASKS='./brew/formulae-casks.txt'
-  BREW_FORMULAE_HEAD='./brew/formulae-head.txt'
-  # Install brew formulae
-  printf "Installing Homebrew formulae from '$BREW_FORMULAE' and '$BREW_FORMULAE_HEAD'..."
-  xargs brew install <$BREW_FORMULAE
-  xargs brew install --cask <$BREW_FORMULAE_CASKS
-  xargs brew install --HEAD <$BREW_FORMULAE_HEAD
+  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  # Install everything from the Brewfile (formulae, casks, VS Code extensions,
+  # uv tools, npm globals)
+  printf "\nInstalling from Brewfile...\n"
+  brew bundle --file="$DOTFILES/brew/Brewfile"
 
 # Linux specific
 else
@@ -34,24 +30,9 @@ else
   printf "Add linux-specific instructions"
 fi
 
-printf "\nInstalling pyenv...\n"
-if [ ! -d ~/.pyenv ]
-then
-	# Install pyenv
-	export PYENV_ROOT="$HOME/.pyenv"
-	export PATH="$PYENV_ROOT/shims:$PYENV_ROOT/bin:$PATH"
-	git clone https://github.com/pyenv/pyenv.git $PYENV_ROOT
-	git clone https://github.com/pyenv/pyenv-update.git $PYENV_ROOT/plugins/pyenv-update
-	git clone https://github.com/pyenv/pyenv-virtualenv.git $PYENV_ROOT/plugins/pyenv-virtualenv
-	export PATH="$HOME/.pyenv/bin:$PATH"
-	eval "$(pyenv init -)"
-	eval "$(pyenv virtualenv-init -)"
-	pyenv install 3.12 && pyenv global 3.12
-else
-	export PATH="$HOME/.pyenv/bin:$PATH"
-	eval "$(pyenv init -)"
-	eval "$(pyenv virtualenv-init -)"
-	pyenv rehash
+printf "\nInstalling uv...\n"
+if ! command -v uv >/dev/null 2>&1; then
+	curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
 
 printf "\nChanging shell to zsh...\n"

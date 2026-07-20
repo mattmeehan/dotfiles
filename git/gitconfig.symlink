@@ -1,6 +1,6 @@
 [user]
     name = Matt Meehan
-    email = matthew.r.meehan@gmail.com
+    email = matt@meehan.com
 [push]
     default = simple
 [core]
@@ -19,3 +19,5 @@
 	cmd = git-nbmergetool merge \"$BASE\" \"$LOCAL\" \"$REMOTE\" \"$MERGED\"
 [mergetool]
 	prompt = false
+[alias]
+	jcommit = "!f() { branch=$(git symbolic-ref --short -q HEAD 2>/dev/null); ticket=$(echo \"$branch\" | grep -oE \"[A-Z]+-[0-9]+\"); if [ -n \"$ticket\" ]; then git commit -m \"[$ticket] $*\"; else git commit -m \"$*\"; fi; }; f"
